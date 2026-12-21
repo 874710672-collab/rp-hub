@@ -8049,8 +8049,62 @@ const app = createApp({
             if (thirdPersonPreset) thirdPersonPreset.enabled = user.person === 'third';
         };
 
+        // --- 本地自用版：清除缓存 / 重新加载 / 版本号 ---
+        // 版本号直接取部署时的构建戳（文件修改时间无法在浏览器读），改为每次加载时从线上 index.html 抓 build id。
+        // 简化版：用 Date.now() 打点显示本次页面加载时间，并从 sw 缓存名读版本。
+        const appVersion = ref('读取中…');
+        const cacheClearing = ref(false);
+        // 先读当前页面自带的 meta（立即有值，且和本次加载的代码一致），再在线抓一次用来判断线上是否有更新。
+        const readLocalBuild = () => {
+            const m = document.querySelector('meta[name="rphub-build"]')?.content;
+            if (m) appVersion.value = String(m).trim();
+        };
+        readLocalBuild();
+        const checkLatestBuild = async () => {
+            try {
+                const res = await fetch('./index.html?t=' + Date.now(), { cache: 'no-store' });
+                const text = await res.text();
+                const m = text.match(/<meta name="rphub-build" content="([^"]+)"/);
+                if (m && String(m[1]).trim() && String(m[1]).trim() !== appVersion.value) {
+                    appVersion.value = `${String(m[1]).trim()}（线上有新版本，点下方按钮更新）`;
+                }
+            } catch (_) { /* 离线时忽略 */ }
+        };
+        checkLatestBuild();
+
+        const clearAppCache = async () => {
+            if (cacheClearing.value) return;
+            cacheClearing.value = true;
+            try {
+                if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map(k => caches.delete(k)));
+                }
+                if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    for (const r of regs) {
+                        if (r.active) r.active.postMessage({ type: 'RPHUB_CLEAR_CACHE' });
+                        await r.update().catch(() => {});
+                    }
+                    if (navigator.serviceWorker.controller) {
+                        navigator.serviceWorker.controller.postMessage({ type: 'RPHUB_CLEAR_CACHE' });
+                    }
+                }
+                showToast('缓存已清除，正在重新加载…', 'success');
+            } catch (e) {
+                console.error('clear cache failed', e);
+            } finally {
+                cacheClearing.value = false;
+                setTimeout(() => { location.reload(); }, 400);
+            }
+        };
+        const reloadAppPage = () => {
+            location.reload();
+        };
+
         return {
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
+            appVersion, cacheClearing, clearAppCache, reloadAppPage,
             streamingContent, stripUiTemplateUpdateBlock, replaceUserNamePlaceholder,
             currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             showActiveToolEditor,

@@ -9,6 +9,7 @@
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
     <!-- 已停用原作者的更新检测与云端备份服务（rphub-update-api 留空） -->
     <meta name="rphub-update-api" content="">
+    <meta name="rphub-build" content="2026-12-22 05:58">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1717,6 +1718,40 @@
                                         下载备份
                                     </button>
                                 </div>
+                            </div>
+
+                            <!-- Local build: version + clear cache + reload -->
+                            <div class="pt-6 border-t border-gray-100 mt-6">
+                                <h4 class="settings-subheading flex items-center mb-4">
+                                    <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                                        </path>
+                                    </svg>
+                                    应用与缓存
+                                </h4>
+                                <div class="mb-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs leading-relaxed text-gray-500">
+                                    <div class="font-mono text-gray-700 break-all">当前版本：{{ appVersion }}</div>
+                                    <div class="mt-1">这个版本号来自线上部署，能看到它说明页面已更新到最新。点击下方按钮会清空离线缓存并重新加载页面（不会动你的角色卡、聊天和设置）。</div>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <button type="button" @click="clearAppCache" :disabled="cacheClearing"
+                                        class="settings-action gap-2 min-h-[2.875rem]">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                        </svg>
+                                        {{ cacheClearing ? '正在清除…' : '清除缓存并重新加载' }}
+                                    </button>
+                                    <button type="button" @click="reloadAppPage" class="settings-action gap-2 min-h-[2.875rem]">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                        </svg>
+                                        立即重新加载
+                                    </button>
+                                </div>
+                                <p class="mt-2 text-xs text-gray-400">如果“清除缓存”后还是旧界面，在主屏幕图标上滑掉 App 再重新打开即可。</p>
                             </div>
                         </div>
                     </div>

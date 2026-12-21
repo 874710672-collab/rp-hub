@@ -1,5 +1,5 @@
 // 本地自用版：预缓存静态资源，离线可打开；AI 请求不缓存。
-const CACHE = 'rphub-local-v1';
+const CACHE = 'rphub-local-202612220558';
 const CORE = [
   './', './index.html', './manifest.webmanifest',
   './character/index.html', './novel/index.html',
@@ -23,6 +23,13 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+self.addEventListener('message', event => {
+  const data = event.data || {};
+  if (data.type === 'RPHUB_CLEAR_CACHE') {
+    event.waitUntil(caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))));
+  }
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
