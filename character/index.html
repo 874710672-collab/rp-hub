@@ -2968,8 +2968,45 @@ ${FIRST_MESSAGE_FINAL_CHECKS}
                 };
 
                 // Generation Logic
+                // 本地自用版兜底：SYNC_SETTINGS 没到或槽位为空时，让主页面立刻重发一次设置。
+                const applyMainSettings = (mainSettings) => {
+                    if (!mainSettings) return;
+                    // （下面 SYNC_SETTINGS 的 message 处理与此等价，保留作兜底）
+                    api.url = mainSettings.apiUrl || api.url || '';
+                    api.key = mainSettings.apiKey || api.key || '';
+                    options.imageGenKey = mainSettings.imageGenKey || options.imageGenKey || '';
+                    options.imageModel = mainSettings.imageModel === 'nai-diffusion-5-full'
+                        ? 'nai-diffusion-5-full'
+                        : (options.imageModel || 'nai-diffusion-4-5-full');
+                    options.imageArtists = cardUtils.getImageStyleArtists(
+                        mainSettings.imageStyle, mainSettings.customImageArtists
+                    );
+                    options.customModels.quality = mainSettings.qualityModel || options.customModels.quality || '';
+                    options.customModels.balanced = mainSettings.balancedModel || options.customModels.balanced || '';
+                    options.customModels.fast = mainSettings.fastModel || options.customModels.fast || '';
+                    const syncedModelType = getActiveModelTypeFromMainSettings(mainSettings);
+                    if (syncedModelType) activeModelType.value = syncedModelType;
+                    api.model = options.customModels[activeModelType.value] || mainSettings.model || api.model || '';
+                    if (!options.customModels.quality && !options.customModels.balanced && !options.customModels.fast && mainSettings.model) {
+                        const fallback = String(mainSettings.model).trim();
+                        if (fallback) { options.customModels.quality = fallback; activeModelType.value = 'quality'; api.model = fallback; }
+                    }
+                };
+                const resyncFromParent = () => {
+                    if (!isEmbedded) return;
+                    try {
+                        window.parent.postMessage({ type: 'RPHUB_REQUEST_SYNC' }, '*');
+                    } catch (_) {}
+                };
+
                 const generateCharacter = async () => {
                     if (!prompt.value) return;
+                    // 本地自用版兜底：如果同步没到达或槽位为空，让主页面重发一次设置（主页面也会同步回 message）。
+                    if (!String(api.model || '').trim()) {
+                        resyncFromParent();
+                        await new Promise(resolve => setTimeout(resolve, 120));
+                    }
+                    if (!String(api.model || '').trim() && options.customModels.quality) api.model = options.customModels.quality;
 
                     // 点击发送后自动收起输入框高度
                     promptInput.value.style.height = '';

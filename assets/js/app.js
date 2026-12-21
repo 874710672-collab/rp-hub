@@ -791,6 +791,11 @@ const app = createApp({
                 syncSettingsToGenerator();
             }
 
+            if (event.data?.type === 'RPHUB_REQUEST_SYNC') {
+                if (event.source !== document.querySelector('iframe[src*="character/index.html"]')?.contentWindow) return;
+                syncSettingsToGenerator();
+            }
+
             if (event.data?.type === 'WORKSHOP_IMPORT_AND_PLAY') {
                 const iframe = document.querySelector('iframe[src*="character/index.html"]');
                 if (!iframe || event.source !== iframe.contentWindow || workshopImportPending) return;
@@ -1461,6 +1466,9 @@ const app = createApp({
         const onGeneratorLoad = () => {
             isGeneratorLoading.value = false;
             syncSettingsToGenerator();
+            // 本地自用版：iframe load 后工坊的 message 监听可能还没注册，稍后再发一次，避免模型/Key 同步丢失。
+            setTimeout(() => syncSettingsToGenerator(), 300);
+            setTimeout(() => syncSettingsToGenerator(), 1200);
         };
 
         // Square State
