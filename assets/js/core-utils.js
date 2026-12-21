@@ -1003,9 +1003,9 @@ window.RPHubUtils = {
         systemRegexNames: Object.freeze(['NAI画图正则']),
         systemWorldInfoNames: Object.freeze(['自动生图']),
         imageGenBaseUrl: 'https://nai.sta1n.cn',
-        defaultApiProviderId: 'sta1n',
+        defaultApiProviderId: 'custom',
         defaultApiConfig: Object.freeze({
-            apiUrl: 'https://sta1n.ai/v1',
+            apiUrl: '',
             apiKey: '',
             model: '',
             qualityModel: '',
@@ -1013,12 +1013,7 @@ window.RPHubUtils = {
             fastModel: ''
         }),
         apiProviderOptions: Object.freeze([
-            Object.freeze({
-                id: 'sta1n',
-                name: 'STA1N API',
-                apiUrl: 'https://sta1n.ai/v1',
-                icon: new URL('../images/sta1n.png', document.currentScript.src).href
-            }),
+            // 本地自用版：不再预置任何第三方供应商，统一走「自定义」手填地址和密钥。
             Object.freeze({
                 id: 'deepseek',
                 name: 'DeepSeek',
