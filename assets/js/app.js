@@ -3423,13 +3423,8 @@ const app = createApp({
         };
 
         const checkImageGenStatus = async () => {
-            await checkConnectionStatus(imageGenStatus, imageGenLatency, 'Image API', signal => (
-                fetch(IMAGE_GEN_BASE_URL, {
-                    method: 'HEAD',
-                    mode: 'no-cors',
-                    signal
-                })
-            ));
+            // 本地自用版：启动时不探测作者的图片站（nai.sta1n.cn），避免任何自动的外部请求。
+            return;
         };
 
         const checkAllStatuses = () => {
