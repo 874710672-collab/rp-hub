@@ -1473,8 +1473,8 @@ const app = createApp({
 
         // Square State
         const isSquareLoading = ref(true);
-        // 原为原作者维护的万相广场（https://rphforum.sta1n.cn/），个人自用版不连外部站点。
-        const squareBaseUrl = './assets/square-placeholder.html';
+        // 万相广场（按原版接入原作者维护的站点）。
+        const squareBaseUrl = 'https://rphforum.sta1n.cn/';
         const squareUrl = ref(squareBaseUrl);
 
         const onSquareLoad = () => {
