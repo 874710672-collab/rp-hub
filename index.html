@@ -1753,6 +1753,43 @@
                                 </div>
                                 <p class="mt-2 text-xs text-gray-400">如果“清除缓存”后还是旧界面，在主屏幕图标上滑掉 App 再重新打开即可。</p>
                             </div>
+
+                            <!-- 全量备份：所有数据导出 / 导入 -->
+                            <div class="pt-6 border-t border-gray-100 mt-6">
+                                <h4 class="settings-subheading flex items-center mb-4">
+                                    <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                                    </svg>
+                                    备份与恢复（全部数据）
+                                </h4>
+                                <div class="mb-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs leading-relaxed text-gray-500">
+                                    导出所有数据：角色卡、聊天记录（含全部分支）、预设、世界书、正则、UI 模板、记忆、小说、人设、用量统计、设置与 API 密钥都会放进一个 JSON 文件。
+                                    <div class="mt-1 text-amber-600">导入会先清空本机现有数据再恢复，恢复后页面自动刷新。请先导出一份【<button type="button" class="underline" @click="openExportModal('presets')">预设/角色卡</button>】等其他单独导出作为备份。</div>
+                                    <div class="mt-1">注意：导出的文件包含你的 API 密钥，请妥善保管，不要发给别人。</div>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <button type="button" @click="exportAllData" :disabled="backupBusy"
+                                        class="settings-action gap-2 min-h-[2.875rem]">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                                        </svg>
+                                        {{ backupBusy ? '处理中…' : '导出全部数据' }}
+                                    </button>
+                                    <button type="button" @click="pickImportAllData" :disabled="backupBusy"
+                                        class="settings-action gap-2 min-h-[2.875rem]">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                        </svg>
+                                        导入全部数据
+                                    </button>
+                                </div>
+                                <input ref="importAllInput" type="file" accept=".json,application/json" class="hidden"
+                                    @change="importAllDataFromFile">
+                                <p class="mt-2 text-xs text-gray-400">旧版导出功能（角色卡 JSON/PNG、聊天记录、预设等）原样保留，在各自页面里。</p>
+                            </div>
                         </div>
                     </div>
 
@@ -2581,7 +2618,7 @@
 
     <script>
         (function (stamp) {
-            ['built-in-content', 'core-utils', 'api-utils', 'data-services', 'runtime-services', 'cloud-backup',
+            ['built-in-content', 'core-utils', 'api-utils', 'data-services', 'runtime-services', 'cloud-backup', 'full-backup',
                 'update-check', 'ui-components', 'app'].forEach(name => {
                 document.write('<script src="assets/js/' + name + '.js?v=' + stamp + '"><\/script>');
             });

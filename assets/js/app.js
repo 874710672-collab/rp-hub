@@ -1974,6 +1974,52 @@ const app = createApp({
             return payload;
         };
 
+        // --- 生成图片本地落盘（Android App）---
+        // 文件名：<jobId>.jpg（job 是每次生成的唯一 id）。存到 Download/RP Hub/Pictures/<角色名>/。
+        // 同一个位置的图片多次重新生成时，每次的 jobId 不同 → 文件名不同，不会互相覆盖或混淆；
+        // message.generatedImages[i] 里记下这次的 localName，加载时优先读本地文件，读不到再回退远程地址。
+        const safePicDir = (name) => {
+            let v = String(name || '').trim() || 'character';
+            v = v.replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').trim().slice(0, 60);
+            if (!v || v === '.' || v === '..') v = 'character';
+            return v;
+        };
+        const genImageJobId = (job) => String(job?.id || '').replace(/[^\w.-]/g, '_').slice(0, 80) || ('img_' + Date.now());
+        const saveGeneratedImageLocally = async (job, characterName) => {
+            try {
+                const bridge = window.RPHubAndroid;
+                if (!bridge || typeof bridge.saveGeneratedImage !== 'function' || !job?.id) return null;
+                const token = settings.imageGenKey.trim();
+                const url = job.imageUrl
+                    ? new URL(job.imageUrl, IMAGE_GEN_BASE_URL).href
+                    : `${IMAGE_GEN_BASE_URL}/api/jobs/${encodeURIComponent(job.id)}/content?token=${encodeURIComponent(token)}`;
+                const resp = await fetch(url);
+                if (!resp.ok) return null;
+                const blob = await resp.blob();
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const r = new FileReader();
+                    r.onloadend = () => resolve(String(r.result || ''));
+                    r.onerror = () => reject(r.error);
+                    r.readAsDataURL(blob);
+                });
+                const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+                const filename = genImageJobId(job) + '.jpg';
+                const ok = bridge.saveGeneratedImage(b64, safePicDir(characterName), filename);
+                return ok ? filename : null;
+            } catch (e) {
+                console.warn('save generated image locally failed', e);
+                return null;
+            }
+        };
+        const readGeneratedImageLocally = (characterName, filename) => {
+            try {
+                const bridge = window.RPHubAndroid;
+                if (!bridge || typeof bridge.readGeneratedImage !== 'function' || !filename) return null;
+                const b64 = bridge.readGeneratedImage(safePicDir(characterName), filename);
+                return b64 ? `data:image/jpeg;base64,${b64}` : null;
+            } catch (_) { return null; }
+        };
+
         const renderGeneratedImageJob = (card, job, token = settings.imageGenKey.trim()) => {
             card.dataset.imageJobId = job.id || '';
             const progress = Math.max(0, Math.min(100, Number(job.generationProgress?.percent || 0)));
@@ -2007,13 +2053,29 @@ const app = createApp({
 
             const image = card.querySelector('img');
             image.style.height = '100%';
-            image.onerror = () => {
-                card.classList.add('is-generation-error');
-                if (label) label.textContent = '原图加载失败，可手动重新生成';
-            };
-            image.src = imageUrl;
             card.classList.remove('is-generating', 'is-generation-error', 'is-waiting');
             card.dataset.imageJobState = job.status;
+
+            // 本地优先：以前生成时存到 Download/RP Hub/Pictures/<角色名>/<jobId>.jpg，有就读本地；
+            // 文件被删了就回退到远程地址（原来的逻辑）。remote 在 onerror 时用，保证只回退一次。
+            const remoteSrc = () => {
+                image.onerror = () => {
+                    card.classList.add('is-generation-error');
+                    if (label) label.textContent = '原图加载失败，可手动重新生成';
+                };
+                image.src = imageUrl;
+            };
+            const localData = job.localName ? readGeneratedImageLocally(currentCharacter.value?.name, job.localName) : null;
+            if (localData) {
+                image.onerror = () => {
+                    // 本地读到了但解码失败（比如文件损坏）→ 回退远程
+                    image.onerror = null;
+                    remoteSrc();
+                };
+                image.src = localData;
+            } else {
+                remoteSrc();
+            }
         };
 
         // 画风只在提交新任务时读取，历史气泡的 HTML 不随设置变化。
@@ -2103,6 +2165,14 @@ const app = createApp({
                 message.generatedImages[index] = {
                     tag, size, id: job.id, status: job.status, imageUrl: job.imageUrl?.split('?')[0]
                 };
+                // App 里：顺手把图片存到 Download/RP Hub/Pictures/<角色名>/<jobId>.jpg，
+                // 之后加载优先用本地文件（删了会回退远程）。不改变原来的加载方式。
+                const localName = await saveGeneratedImageLocally(job, currentCharacter.value?.name);
+                if (localName && message.generatedImages?.[index]?.id === job.id) {
+                    message.generatedImages[index].localName = localName;
+                    // 界面立即切成本地图
+                    if (card.isConnected) renderGeneratedImageJob(card, message.generatedImages[index], task.token);
+                }
                 scheduleChatHistorySave();
             }
             return job;
@@ -2219,10 +2289,12 @@ const app = createApp({
         // Debounce function
         const debounce = (fn, delay) => {
             let timeoutId;
-            return (...args) => {
+            const debounced = (...args) => {
                 clearTimeout(timeoutId);
                 timeoutId = setTimeout(() => fn(...args), delay);
             };
+            debounced.cancel = () => clearTimeout(timeoutId);
+            return debounced;
         };
 
         // Debounced Save
@@ -2232,6 +2304,10 @@ const app = createApp({
         const debouncedCharacterSave = debounce(() => {
             saveCharactersNow().catch(error => console.error('Save characters failed:', error));
         }, 1000);
+        window.stopSaveTimers = () => {
+            try { debouncedSave.cancel?.(); } catch (_) {}
+            try { debouncedCharacterSave.cancel?.(); } catch (_) {}
+        };
         let suspendCharacterAutoSave = false;
 
         // Watch for changes to auto-save
@@ -8102,9 +8178,77 @@ const app = createApp({
             location.reload();
         };
 
+        // --- 全部数据导出 / 导入 ---
+        const backupBusy = ref(false);
+        const importAllInput = ref(null);
+        const exportAllData = async () => {
+            if (backupBusy.value) return;
+            backupBusy.value = true;
+            try {
+                showToast('正在打包全部数据…', 'info');
+                // 先把内存里的最新状态落盘（设置/角色/当前聊天），再读 IndexedDB。
+                try { await saveData(); } catch (_) {}
+                try { await saveCharactersNow(); } catch (_) {}
+                try { await flushPendingChatHistorySave(); } catch (_) {}
+                const payload = await window.RPHubFullBackup.exportAll();
+                const blob = new Blob([JSON.stringify(payload)], { type: 'application/json;charset=utf-8' });
+                const d = new Date();
+                const pad = n => String(n).padStart(2, '0');
+                const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+                cardUtils.downloadBlob(blob, `rp-hub-all-data_${stamp}.json`);
+                showToast(`已导出全部数据（${payload.records.length} 项记录）`, 'success');
+            } catch (e) {
+                console.error('export all failed', e);
+                showToast('导出失败：' + (e.message || e), 'error');
+            } finally {
+                backupBusy.value = false;
+            }
+        };
+        const pickImportAllData = () => {
+            if (backupBusy.value) return;
+            importAllInput.value?.click();
+        };
+        const importAllDataFromFile = async (event) => {
+            const file = event?.target?.files?.[0];
+            event.target.value = '';
+            if (!file || backupBusy.value) return;
+            let payload;
+            try {
+                payload = JSON.parse(await file.text());
+            } catch (e) {
+                showToast('文件不是有效的 JSON', 'error');
+                return;
+            }
+            if (!payload || payload.type !== window.RPHubFullBackup.BACKUP_TYPE) {
+                showToast('不是 RP Hub 的全部数据备份文件', 'error');
+                return;
+            }
+            const answer = confirm(`导入会先清空本机现有数据（角色卡、聊天、预设、小说、设置等），再用备份内容替换。\n\n备份时间：${payload.exportedAt || '未知'}，共 ${payload.records?.length || 0} 项记录。\n\n确定继续吗？`);
+            if (!answer) return;
+            backupBusy.value = true;
+            try {
+                // 停止一切待保存的计时器并暂停写入：否则内存里的旧数据会在 reload 前被写回 IndexedDB。
+                try { if (chatHistorySaveTimer) { clearTimeout(chatHistorySaveTimer); chatHistorySaveTimer = null; } } catch (_) {}
+                try { window.stopSaveTimers?.(); } catch (_) {}
+                try { if (window.RPHubStorage?.pauseWrites) window.RPHubStorage.pauseWrites(); } catch (_) {}
+                showToast('正在导入全部数据…', 'info');
+                const result = await window.RPHubFullBackup.importAll(payload, {
+                    onProgress: ({ label, percent }) => showToast(`${label} ${percent}%`, 'info')
+                });
+                showToast(`导入完成（${result.count} 项），正在刷新页面…`, 'success');
+                setTimeout(() => location.reload(), 800);
+            } catch (e) {
+                console.error('import all failed', e);
+                showToast('导入失败：' + (e.message || e), 'error');
+            } finally {
+                backupBusy.value = false;
+            }
+        };
+
         return {
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             appVersion, cacheClearing, clearAppCache, reloadAppPage,
+            backupBusy, importAllInput, exportAllData, pickImportAllData, importAllDataFromFile,
             streamingContent, stripUiTemplateUpdateBlock, replaceUserNamePlaceholder,
             currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             showActiveToolEditor,
